@@ -20,6 +20,11 @@ prepared by that command in the same build job. With a blank Build command,
 deployment prepares the resources, applies D1 migrations, and builds the Worker.
 The script uses D1 and KV IDs supplied by the setup flow when present, and
 looks up or creates the named resources when needed.
+
+Enable R2 once in Cloudflare before the first deployment. GMPay Edge requires a
+private R2 bucket for uploads, payment-review evidence, and exports. If the
+build log reports error `10042`, enable R2 and retry the same deployment. D1,
+KV, and Queue resources that already exist are reused.
 When deployment finishes, open `/install` on the Worker URL.
 
 ### Wrangler CLI

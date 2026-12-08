@@ -248,15 +248,18 @@ async function buildForWorkers(): Promise<void> {
 		]),
 	];
 
-	const [databaseId, cacheId] = await Promise.all([
-		database.database_id || ensureD1Database(databaseName),
-		cache.id || ensureKvNamespace(cacheName),
-		...bucketNames.map((name) =>
+	await Promise.all(
+		bucketNames.map((name) =>
 			ensureNamedResource(
 				["r2", "bucket", "info", name, "--json"],
 				["r2", "bucket", "create", name],
 			),
 		),
+	);
+
+	const [databaseId, cacheId] = await Promise.all([
+		database.database_id || ensureD1Database(databaseName),
+		cache.id || ensureKvNamespace(cacheName),
 		...[...new Set(queueNames)].map((name) =>
 			ensureNamedResource(["queues", "info", name], ["queues", "create", name]),
 		),

@@ -83,7 +83,10 @@ if (tool === "wrangler" && args[0] === "d1" && args[1] === "info") {
 }
 if (tool === "wrangler" && args[0] === "d1" && args[1] === "create") writeFileSync(databaseMarker, "");
 if (tool === "wrangler" && args[0] === "r2" && args[1] === "bucket" && args[2] === "info" && process.env.MISSING_R2 === "1" && !existsSync(bucketMarker)) process.exit(1);
-if (tool === "wrangler" && args[0] === "r2" && args[1] === "bucket" && args[2] === "create") writeFileSync(bucketMarker, "");
+if (tool === "wrangler" && args[0] === "r2" && args[1] === "bucket" && args[2] === "create") {
+	if (process.env.R2_UNAVAILABLE === "1") process.exit(1);
+	writeFileSync(bucketMarker, "");
+}
 if (tool === "wrangler" && args[0] === "kv" && args[1] === "namespace" && args[2] === "list") {
 	const exists = process.env.MISSING_KV !== "1" || existsSync(cacheMarker);
 	console.log(JSON.stringify(exists ? [{ id: "cache-id", title: "gmpay-edge-cache" }] : []));
@@ -153,12 +156,42 @@ if (tool === "vite" && args[0] === "build") {
 		) as { scripts?: Record<string, string> };
 		expect(packageJson.scripts?.build).toBe("bun run scripts/build.ts");
 		expect(packageJson.scripts?.predeploy).toBe(
-			"bun run scripts/build.ts --remote --skip-workers-ci",
+			"bun run scripts/build.ts --remote --reuse-workers-build",
 		);
 		expect(packageJson.scripts?.deploy).toBe("wrangler deploy");
 		expect(packageJson.scripts?.["db:migrate:remote"]).toBe(
 			"wrangler d1 migrations apply DB --remote",
 		);
+	});
+
+	it("checks R2 before creating other resources", async () => {
+		expect(
+			await runFixture(fixtureDirectory, {
+				MISSING_D1: "1",
+				MISSING_KV: "1",
+				MISSING_R2: "1",
+				R2_UNAVAILABLE: "1",
+				WORKERS_CI: "1",
+			}),
+		).not.toBe(0);
+		const commands = await readCommands(fixtureDirectory);
+		expect(commands.some(({ args }) => args[0] === "d1")).toBe(false);
+		expect(commands.some(({ args }) => args[0] === "kv")).toBe(false);
+		expect(commands.some(({ args }) => args[0] === "queues")).toBe(false);
+		expect(commands).toEqual([
+			{
+				tool: "wrangler",
+				args: ["r2", "bucket", "info", "gmpay-edge-files", "--json"],
+			},
+			{
+				tool: "wrangler",
+				args: ["r2", "bucket", "create", "gmpay-edge-files"],
+			},
+			{
+				tool: "wrangler",
+				args: ["r2", "bucket", "info", "gmpay-edge-files", "--json"],
+			},
+		]);
 	});
 
 	it("creates missing named storage before migration and build", async () => {
@@ -231,13 +264,43 @@ if (tool === "vite" && args[0] === "build") {
 		]);
 	});
 
-	it("skips the redundant predeploy build in Workers Builds", async () => {
-		expect(await runDeployFixture(fixtureDirectory, { WORKERS_CI: "1" })).toBe(
-			0,
-		);
-		expect(await readCommands(fixtureDirectory)).toEqual([
-			{ tool: "wrangler", args: ["deploy"] },
-		]);
+	it("reuses an artifact prepared by the same Workers Build", async () => {
+		const environment = {
+			WORKERS_CI: "1",
+			WORKERS_CI_BUILD_UUID: "workers-build-id",
+		};
+		expect(await runFixture(fixtureDirectory, environment)).toBe(0);
+		expect(await runDeployFixture(fixtureDirectory, environment)).toBe(0);
+		const commands = await readCommands(fixtureDirectory);
+		expect(
+			commands.filter(
+				({ tool, args }) => tool === "vite" && args.join(" ") === "build",
+			),
+		).toHaveLength(1);
+		expect(commands.at(-1)).toEqual({ tool: "wrangler", args: ["deploy"] });
+	});
+
+	it("prepares an artifact when Workers Builds runs only the deploy command", async () => {
+		expect(
+			await runDeployFixture(fixtureDirectory, {
+				WORKERS_CI: "1",
+				WORKERS_CI_BUILD_UUID: "deploy-only-build-id",
+			}),
+		).toBe(0);
+		const commands = await readCommands(fixtureDirectory);
+		expect(
+			commands.some(
+				({ tool, args }) =>
+					tool === "wrangler" &&
+					args.join(" ") === "d1 migrations apply gmpay-edge --remote",
+			),
+		).toBe(true);
+		expect(
+			commands.some(
+				({ tool, args }) => tool === "vite" && args.join(" ") === "build",
+			),
+		).toBe(true);
+		expect(commands.at(-1)).toEqual({ tool: "wrangler", args: ["deploy"] });
 	});
 
 	it("keeps remote preparation in a local package deployment", async () => {

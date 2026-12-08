@@ -14,6 +14,8 @@
 
 引导流程会复制公开仓库并配置 Workers Builds。Root directory 填写 `/`，Deploy command 填写 `bun run deploy`。Build command 可填写 `bun run build`，部署会复用同一构建任务的产物。Build command 留空时，部署会准备资源、应用 D1 迁移并构建 Worker。脚本优先使用引导流程已配置的 D1 和 KV ID，缺少 ID 时按名称查找或创建资源。部署完成后访问 Worker 地址的 `/install`。
 
+首次部署前，请在 Cloudflare 控制台开通 R2。GMPay Edge 需要私有 R2 Bucket 保存上传内容、付款复核凭证和导出文件。构建日志出现 `10042` 时，开通 R2 后重试同一次部署即可，已创建的 D1、KV 和 Queue 会被复用。
+
 ### Wrangler CLI
 
 完成 Wrangler 登录后执行 package 部署命令。`predeploy` Hook 会精确复用同名 D1、KV、R2 和 Queue，只创建缺失资源；随后应用 D1 基线，并在发布前生成已解析绑定的 Vite 产物：
