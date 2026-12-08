@@ -1,11 +1,16 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 type WranglerConfig = {
 	name?: string;
-	d1_databases?: Array<{ binding?: string; database_name?: string }>;
-	kv_namespaces?: Array<{ binding?: string }>;
+	d1_databases?: Array<{
+		binding?: string;
+		database_name?: string;
+		database_id?: string;
+	}>;
+	kv_namespaces?: Array<{ binding?: string; id?: string }>;
 	r2_buckets?: Array<{ bucket_name?: string }>;
 	queues?: {
 		producers?: Array<{ queue?: string }>;
@@ -18,6 +23,10 @@ const wranglerConfigPath = fileURLToPath(
 );
 const generatedWranglerConfigPath = fileURLToPath(
 	new URL("../dist/server/wrangler.json", import.meta.url),
+);
+const workersBuildMarkerPath = new URL(
+	"../dist/server/.gmpay-workers-build",
+	import.meta.url,
 );
 
 function run(command: string, arguments_: string[]): Promise<void> {
@@ -240,8 +249,8 @@ async function buildForWorkers(): Promise<void> {
 	];
 
 	const [databaseId, cacheId] = await Promise.all([
-		ensureD1Database(databaseName),
-		ensureKvNamespace(cacheName),
+		database.database_id || ensureD1Database(databaseName),
+		cache.id || ensureKvNamespace(cacheName),
 		...bucketNames.map((name) =>
 			ensureNamedResource(
 				["r2", "bucket", "info", name, "--json"],
@@ -256,24 +265,32 @@ async function buildForWorkers(): Promise<void> {
 		"d1",
 		"migrations",
 		"apply",
-		databaseName,
+		database.database_id ? "DB" : databaseName,
 		"--remote",
 	]);
 	await run("vite", ["build"]);
 	await bindGeneratedStorage(databaseId, cacheId);
 }
 
-const skipWorkersCiPredeploy =
-	process.argv.includes("--skip-workers-ci") && process.env.WORKERS_CI === "1";
+const workersCi = process.env.WORKERS_CI === "1";
+const workersBuildId = workersCi
+	? process.env.WORKERS_CI_BUILD_UUID
+	: undefined;
+// A separate build step is optional. Reuse only artifacts prepared by this build job.
+const reuseWorkersBuild =
+	process.argv.includes("--reuse-workers-build") &&
+	workersBuildId &&
+	existsSync(generatedWranglerConfigPath) &&
+	existsSync(workersBuildMarkerPath) &&
+	(await readFile(workersBuildMarkerPath, "utf8")) === workersBuildId;
 
-if (skipWorkersCiPredeploy) {
-	// Workers Builds already ran the build script before its auto-detected
-	// `bun run deploy` command invokes this predeploy lifecycle hook.
-} else if (
-	process.argv.includes("--remote") ||
-	process.env.WORKERS_CI === "1"
-) {
-	await buildForWorkers();
-} else {
-	await run("vite", ["build"]);
+if (!reuseWorkersBuild) {
+	if (process.argv.includes("--remote") || workersCi) {
+		await buildForWorkers();
+		if (workersBuildId) {
+			await writeFile(workersBuildMarkerPath, workersBuildId);
+		}
+	} else {
+		await run("vite", ["build"]);
+	}
 }

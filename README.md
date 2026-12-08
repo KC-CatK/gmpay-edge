@@ -134,13 +134,12 @@ before accepting production payments.
 
 ### Deploy button
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/GMWalletApp/gmpay-edge)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/KC-CatK/gmpay-edge)
 
-The guided flow requires a public source repository. It provisions the bindings
-declared in `wrangler.jsonc`, applies D1 migrations, and builds the Worker. Keep
-the auto-detected `bun run build` Build command and `bun run deploy` Deploy
-command. Workers Builds reuses the generated artifact instead of rebuilding it
-during deployment. When deployment finishes, open `/install` on the Worker URL
+Set the Deploy command to `bun run deploy` if the setup page does not fill it in.
+The Build command is optional. Set it to `bun run build` to build separately,
+or leave it blank to let the deploy command prepare resources, apply D1 migrations,
+and build the Worker. When deployment finishes, open `/install` on the Worker URL
 to initialize the instance.
 
 ### Wrangler CLI

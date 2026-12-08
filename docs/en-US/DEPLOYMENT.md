@@ -11,15 +11,15 @@ EPay boundary adapter.
 
 ### Deploy button
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/GMWalletApp/gmpay-edge)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/KC-CatK/gmpay-edge)
 
-The guided flow forks the repository and configures Workers Builds. The source
-repository must be public when the button is used. Configure `bun run build` as
-the Build command and the auto-detected `bun run deploy` as the Deploy command. The build command
-reuses exact named D1, KV, R2, and Queue resources, creates only missing ones,
-applies the D1 baseline, and compiles a Vite artifact containing the resolved
-D1/KV IDs. The deploy lifecycle skips rebuilding inside Workers Builds and uploads
-that generated artifact. The portable source `wrangler.jsonc` is never rewritten.
+The guided flow copies the public repository and configures Workers Builds.
+Use `/` for the root directory and `bun run deploy` for the Deploy command.
+The optional Build command is `bun run build`. Deployment reuses an artifact
+prepared by that command in the same build job. With a blank Build command,
+deployment prepares the resources, applies D1 migrations, and builds the Worker.
+The script uses D1 and KV IDs supplied by the setup flow when present, and
+looks up or creates the named resources when needed.
 When deployment finishes, open `/install` on the Worker URL.
 
 ### Wrangler CLI
